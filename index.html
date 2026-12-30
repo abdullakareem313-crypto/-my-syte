@@ -62,7 +62,7 @@ function lecture(){
     const r=await send({action:'attend',key:me.key,subject:su.value,time:t.value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
     msg.textContent=r.msg;
   });
-}
+}         
 
 fetch(API).then(r=>r.json()).then(c=>{cfg=c;load()?lecture():register()})
   .catch(()=>box.textContent='تعذر الاتصال. تأكد من الإنترنت ورابط الخادم.');
