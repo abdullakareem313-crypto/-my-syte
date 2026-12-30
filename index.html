@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حضور المحاضرات</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.7 Tahoma,sans-serif;max-width:26rem;margin:auto;padding:1.25rem}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:.7rem;margin:.3rem 0 .8rem;border-radius:10px;border:1px solid #888}
+button{background:#0d6e66;color:#fff;border:0;font-weight:bold}
+button:disabled{opacity:.5}
+#msg{font-weight:bold}
+</style>
+</head>
+<body>
+<h1>حضور المحاضرات</h1>
+<div id="box">جارٍ التحميل…</div>
+<p id="msg" aria-live="polite"></p>
+<script>
+const API='ضع_هنا_رابط_Apps_Script';
+const box=document.getElementById('box'),msg=document.getElementById('msg');
+let cfg;
+const load=()=>{try{return JSON.parse(localStorage.getItem('att'))}catch(e){return null}};
+const rand=n=>crypto.getRandomValues(new Uint8Array(n));
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const send=d=>fetch(API,{method:'POST',body:JSON.stringify(d)}).then(r=>r.json());
+
+async function run(btn,job){
+  btn.disabled=true;msg.textContent='لحظة…';
+  try{await job()}catch(e){msg.textContent='لم تكتمل العملية. تأكد من الإنترنت والبصمة والسماح بالموقع، ثم أعد المحاولة.'}
+  btn.disabled=false;
+}
+
+function register(){
+  box.innerHTML=`<h2>التسجيل لأول مرة</h2><label>الاسم الثلاثي<input id="n"></label><label>البريد الإلكتروني<input id="m" type="email" dir="ltr"></label><label>المرحلة<select id="s">${opts(cfg.stages)}</select></label><button id="b">تسجيل وربط البصمة</button>`;
+  b.onclick=()=>run(b,async()=>{
+    const cred=await navigator.credentials.create({publicKey:{
+      challenge:rand(32),rp:{name:'حضور المحاضرات'},
+      user:{id:rand(16),name:m.value,displayName:n.value},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'}
+    }});
+    const me={id:b64(cred.rawId),key:b64(rand(32))};
+    const r=await send({action:'register',name:n.value,email:m.value,stage:s.value,key:me.key});
+    if(!r.ok){msg.textContent=r.msg;return}
+    localStorage.setItem('att',JSON.stringify(me));
+    msg.textContent='تم التسجيل.';lecture();
+  });
+}
+
+function lecture(){
+  box.innerHTML=`<h2>حضور المحاضرة</h2><label>المادة<select id="su">${opts(cfg.subjects)}</select></label><label>وقت المحاضرة<select id="t">${opts(cfg.times)}</select></label><button id="b">تحقق وسجّل حضوري</button>`;
+  b.onclick=()=>run(b,async()=>{
+    const me=load();
+    await navigator.credentials.get({publicKey:{challenge:rand(32),userVerification:'required',
+      allowCredentials:[{type:'public-key',id:bytes(me.id)}]}});
+    const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:20000,maximumAge:0}));
+    const c=p.coords;
+    const r=await send({action:'attend',key:me.key,subject:su.value,time:t.value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
+    msg.textContent=r.msg;
+  });
+}
+
+fetch(API).then(r=>r.json()).then(c=>{cfg=c;load()?lecture():register()})
+  .catch(()=>box.textContent='تعذر الاتصال. تأكد من الإنترنت ورابط الخادم.');
+</script>
+</body>
+</html>
