@@ -18,7 +18,7 @@ button:disabled{opacity:.5}
 <div id="box">جارٍ التحميل…</div>
 <p id="msg" aria-live="polite"></p>
 <script>
-const API='https://script.google.com/macros/s/AKfycbx5eG_nmtJPUwDdFIaBH4yfRqHMwgCE8CKGLxMn_VMvMWY_s6s4lElr0Qrot-gozMUgpw/exec';
+const API='https://script.google.com/macros/s/AKfycbzl3BCcNs6DFNix6-VI4RyQMGQG9z3RfMJKl92-oy7YFk2Er4EjlXk1deL_m7wv58ZQyw/exec';
 const box=document.getElementById('box'),msg=document.getElementById('msg');
 const $=id=>document.getElementById(id);
 let cfg;
@@ -81,6 +81,7 @@ function lecture(){
   <label>الفصل الدراسي<select id="f"><option value="1">الفصل الأول</option><option value="2">الفصل الثاني</option></select></label>
   <label>المادة<select id="su"></select></label>
   <label>وقت المحاضرة<select id="t"><option value="">اختر الوقت</option>${opts(cfg.times)}</select></label>
+  <label>القاعة<select id="h"><option value="">اختر القاعة</option>${opts(cfg.halls)}</select></label>
   <button id="b">تحقق وسجّل حضوري</button>`;
   const fill=()=>$('su').innerHTML=opts(cfg.curriculum[$('s').value][$('f').value-1]);
   if(me.stage)$('s').value=me.stage;
@@ -89,18 +90,18 @@ function lecture(){
   $('s').onchange=fill;
   $('f').onchange=()=>{localStorage.setItem('sem',$('f').value);fill()};
   $('b').onclick=()=>run($('b'),async()=>{
-    if(!$('t').value){msg.textContent='اختر وقت المحاضرة.';return}
+    if(!$('t').value||!$('h').value){msg.textContent='اختر وقت المحاضرة والقاعة.';return}
     await navigator.credentials.get({publicKey:{challenge:rand(32),userVerification:'required',
       allowCredentials:[{type:'public-key',id:bytes(me.id)}]}});
     const c=await locate();
     const r=await send({action:'attend',key:me.key,stage:$('s').value,semester:$('f').value,
-      subject:$('su').value,time:$('t').value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
+      subject:$('su').value,time:$('t').value,hall:$('h').value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
     msg.textContent=r.msg;
   });
 }
 
 fetch(API).then(r=>r.json()).then(c=>{
-  if(!c.curriculum){box.textContent='السكريبت لم يُحدَّث بعد. انشر New version.';return}
+  if(!c.halls){box.textContent='السكريبت لم يُحدَّث بعد. انشر New version.';return}
   cfg=c;load()?lecture():register();
 }).catch(()=>box.textContent='تعذر الاتصال. تأكد من الإنترنت ورابط الخادم.');
 </script>
