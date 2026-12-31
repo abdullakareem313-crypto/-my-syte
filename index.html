@@ -10,7 +10,7 @@ body{font:16px/1.7 Tahoma,sans-serif;max-width:26rem;margin:auto;padding:1.25rem
 input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:.7rem;margin:.3rem 0 .8rem;border-radius:10px;border:1px solid #888}
 button{background:#0d6e66;color:#fff;border:0;font-weight:bold}
 button:disabled{opacity:.5}
-#msg{font-weight:bold}
+#msg{font-weight:bold;white-space:pre-line}
 </style>
 </head>
 <body>
@@ -18,14 +18,15 @@ button:disabled{opacity:.5}
 <div id="box">جارٍ التحميل…</div>
 <p id="msg" aria-live="polite"></p>
 <script>
-const API='https://script.google.com/macros/s/AKfycbz0SfLsAqXD_F-z94Z3DgvVAGNl_lrZiRWMmp8Yyiwj5a2YxFwHZW7LjgazEMHrlOwO4Q/exec';
+const API='https://script.google.com/macros/s/AKfycbzLjretZUTiL7B8GO6wZbmwp8kfrhgHISpqRxHqxJAzWwxNL1OnXd4ZrX7rE5V589DY7w/exec';
 const box=document.getElementById('box'),msg=document.getElementById('msg');
+const $=id=>document.getElementById(id);
 let cfg;
 const load=()=>{try{return JSON.parse(localStorage.getItem('att'))}catch(e){return null}};
 const rand=n=>crypto.getRandomValues(new Uint8Array(n));
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const opts=a=>a.map(x=>`<option value="${x}">${x}</option>`).join('');
 const send=d=>fetch(API,{method:'POST',body:JSON.stringify(d)}).then(r=>r.json());
 
 async function run(btn,job){
@@ -34,17 +35,39 @@ async function run(btn,job){
   btn.disabled=false;
 }
 
+function locate(){
+  return new Promise((ok,no)=>{
+    let best=null,done=false,id,timer;
+    const stop=()=>{
+      if(done)return;done=true;
+      navigator.geolocation.clearWatch(id);clearTimeout(timer);
+      best?ok(best.coords):no(new Error('location'));
+    };
+    timer=setTimeout(stop,15000);
+    id=navigator.geolocation.watchPosition(p=>{
+      if(!best||p.coords.accuracy<best.coords.accuracy)best=p;
+      if(best.coords.accuracy<=40)stop();
+    },()=>{},{enableHighAccuracy:true,maximumAge:0});
+  });
+}
+
 function register(){
-  box.innerHTML=`<h2>التسجيل لأول مرة</h2><label>الاسم الثلاثي<input id="n"></label><label>البريد الإلكتروني<input id="m" type="email" dir="ltr"></label><label>المرحلة<select id="s">${opts(cfg.stages)}</select></label><button id="b">تسجيل وربط البصمة</button>`;
-  b.onclick=()=>run(b,async()=>{
+  box.innerHTML=`<h2>التسجيل لأول مرة</h2>
+  <label>الاسم الثلاثي<input id="n"></label>
+  <label>البريد الإلكتروني<input id="m" type="email" dir="ltr"></label>
+  <label>المرحلة<select id="s">${opts(cfg.stages)}</select></label>
+  <button id="b">تسجيل وربط البصمة</button>`;
+  $('b').onclick=()=>run($('b'),async()=>{
+    const name=$('n').value.trim(),email=$('m').value.trim(),stage=$('s').value;
+    if(!name||!email){msg.textContent='أدخل الاسم والبريد.';return}
     const cred=await navigator.credentials.create({publicKey:{
       challenge:rand(32),rp:{name:'حضور المحاضرات'},
-      user:{id:rand(16),name:m.value,displayName:n.value},
+      user:{id:rand(16),name:email,displayName:name},
       pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
       authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'}
     }});
-    const me={id:b64(cred.rawId),key:b64(rand(32))};
-    const r=await send({action:'register',name:n.value,email:m.value,stage:s.value,key:me.key});
+    const me={id:b64(cred.rawId),key:b64(rand(32)),stage};
+    const r=await send({action:'register',name,email,stage,key:me.key});
     if(!r.ok){msg.textContent=r.msg;return}
     localStorage.setItem('att',JSON.stringify(me));
     msg.textContent='تم التسجيل.';lecture();
@@ -52,20 +75,34 @@ function register(){
 }
 
 function lecture(){
-  box.innerHTML=`<h2>حضور المحاضرة</h2><label>المادة<select id="su">${opts(cfg.subjects)}</select></label><label>وقت المحاضرة<select id="t">${opts(cfg.times)}</select></label><button id="b">تحقق وسجّل حضوري</button>`;
-  b.onclick=()=>run(b,async()=>{
-    const me=load();
+  const me=load();
+  box.innerHTML=`<h2>حضور المحاضرة</h2>
+  <label>المرحلة<select id="s">${opts(cfg.stages)}</select></label>
+  <label>الفصل الدراسي<select id="f"><option value="1">الفصل الأول</option><option value="2">الفصل الثاني</option></select></label>
+  <label>المادة<select id="su"></select></label>
+  <label>وقت المحاضرة<select id="t"><option value="">اختر الوقت</option>${opts(cfg.times)}</select></label>
+  <button id="b">تحقق وسجّل حضوري</button>`;
+  const fill=()=>$('su').innerHTML=opts(cfg.curriculum[$('s').value][$('f').value-1]);
+  if(me.stage)$('s').value=me.stage;
+  $('f').value=localStorage.getItem('sem')||'1';
+  fill();
+  $('s').onchange=fill;
+  $('f').onchange=()=>{localStorage.setItem('sem',$('f').value);fill()};
+  $('b').onclick=()=>run($('b'),async()=>{
+    if(!$('t').value){msg.textContent='اختر وقت المحاضرة.';return}
     await navigator.credentials.get({publicKey:{challenge:rand(32),userVerification:'required',
       allowCredentials:[{type:'public-key',id:bytes(me.id)}]}});
-    const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:20000,maximumAge:0}));
-    const c=p.coords;
-    const r=await send({action:'attend',key:me.key,subject:su.value,time:t.value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
+    const c=await locate();
+    const r=await send({action:'attend',key:me.key,stage:$('s').value,semester:$('f').value,
+      subject:$('su').value,time:$('t').value,lat:c.latitude,lon:c.longitude,acc:c.accuracy});
     msg.textContent=r.msg;
   });
-}         
+}
 
-fetch(API).then(r=>r.json()).then(c=>{cfg=c;load()?lecture():register()})
-  .catch(()=>box.textContent='تعذر الاتصال. تأكد من الإنترنت ورابط الخادم.');
+fetch(API).then(r=>r.json()).then(c=>{
+  if(!c.curriculum){box.textContent='السكريبت لم يُحدَّث بعد. انشر New version.';return}
+  cfg=c;load()?lecture():register();
+}).catch(()=>box.textContent='تعذر الاتصال. تأكد من الإنترنت ورابط الخادم.');
 </script>
 </body>
 </html>
